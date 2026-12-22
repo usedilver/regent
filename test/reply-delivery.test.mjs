@@ -34,7 +34,10 @@ async function until(predicate) {
   }
 }
 
-async function fixture(t, { text = report, missing = false, cleanup = false, api } = {}) {
+async function fixture(
+  t,
+  { text = report, missing = false, cleanup = false, api, shareFiles } = {},
+) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'regent-prepared-reply-')))
   const database = path.join(root, 'test.sqlite')
   const store = new Store(database)
@@ -46,15 +49,17 @@ async function fixture(t, { text = report, missing = false, cleanup = false, api
         return { ts: `receipt-${posts.length}` }
       }),
   )
+  if (shareFiles) slack.shareFiles = shareFiles
   slack.store = store
   const output = new DurableOutput(store, slack)
   const script = `const emit=x=>console.log(JSON.stringify(x));
 const config=JSON.parse(process.argv[process.argv.indexOf('--mcp-config')+1]).mcpServers.regent;
-async function call(name,args){const response=await fetch(config.url,{method:'POST',headers:{...config.headers,'content-type':'application/json',accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})});const body=await response.json();if(body.error||body.result?.isError)throw new Error(JSON.stringify(body));}
+async function call(name,args){const response=await fetch(config.url,{method:'POST',headers:{...config.headers,'content-type':'application/json',accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})});const body=await response.json();if(body.error||body.result?.isError)throw new Error(JSON.stringify(body));return JSON.parse(body.result.content[0].text);}
 emit({type:'system',subtype:'init',session_id:'fixture',mcp_servers:[],tools:['mcp__regent__regent_reply']});
 emit({type:'stream_event',event:{type:'content_block_delta',delta:{type:'text_delta',text:${JSON.stringify(narration)}}}});
 emit({type:'assistant',message:{id:'progress',content:[{type:'text',text:'Listo, limpié el servidor.'}]}});
 ${cleanup ? "await call('regent_cleanup_worktree',{}); const policy=await fetch(config.url.replace(/\\/tools$/,'/tool-policy'),{method:'POST',headers:{...config.headers,'content-type':'application/json'},body:JSON.stringify({tool_name:'mcp__regent__regent_reply',tool_input:{text:'verified'}})}); if((await policy.json()).reason)throw new Error('Reply refused after cleanup');" : ''}
+${shareFiles ? `const {directory}=await call('regent_share_files',{}); const {writeFile}=await import('node:fs/promises'); await writeFile(directory+'/hola.txt','hola'); const outcome=await call('regent_share_files',{files:['hola.txt']}); if(outcome.shared[0].id!=='FATTACHMENT')throw new Error('Missing confirmed attachment');` : ''}
 ${missing ? '' : `await call('regent_reply',{text:${JSON.stringify(text)}});`}
 emit({type:'assistant',message:{content:[{type:'tool_use',name:'Edit',id:'memory',input:{}}]}});
 emit({type:'result',result:${JSON.stringify(acknowledgement)},total_cost_usd:0});`
@@ -216,4 +221,25 @@ test('the full saved reply survives paginated delivery failure and a delegate re
     replyPayloads(result.result).map((page) => page.text),
   )
   assert.ok(posts.every((post) => post.channel === 'C' && post.thread_ts === '1'))
+})
+
+test('the executor stages and shares its file through Regent before preparing the Slack reply', async (t) => {
+  const shares = []
+  const f = await fixture(t, {
+    shareFiles: async (destination, files, signal) => {
+      assert.equal(signal.aborted, false)
+      shares.push({ channel: destination.channel, thread: destination.thread, files })
+      return [{ name: 'hola.txt', id: 'FATTACHMENT' }]
+    },
+  })
+  const result = await run(f)
+  assert.equal(result.state, 'completed', result.error)
+  assert.deepEqual(shares, [
+    {
+      channel: input.channel,
+      thread: input.thread,
+      files: [{ name: 'hola.txt', bytes: Buffer.from('hola') }],
+    },
+  ])
+  assert.equal(f.posts.map((post) => post.text).join(''), report)
 })

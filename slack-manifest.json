@@ -40,7 +40,8 @@
         "im:history",
         "users:read",
         "users:read.email",
-        "files:read"
+        "files:read",
+        "files:write"
       ]
     }
   },

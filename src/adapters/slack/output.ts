@@ -5,6 +5,7 @@ import type { Store } from '../../storage/store.ts'
 import type { SlackActivities } from './activities.ts'
 import { isSlackError, slackErrorCode, type SlackApi } from './api.ts'
 import { replyPayloads } from './format.ts'
+import { uploadSlackFiles } from './outbound-files.ts'
 import { MemoryReceipts, StoredReceipts, type Receipt, type Receipts } from './receipts.ts'
 
 const PLAIN_SECTION_CHARS = 2800
@@ -64,6 +65,9 @@ export class SlackOutput implements Output {
   anchor(c: Conversation): string | undefined {
     return c.thread ?? (c.channel.startsWith('D') ? this.latestThread.get(c.key) : undefined)
   }
+
+  shareFiles: NonNullable<Output['shareFiles']> = (destination, files, signal) =>
+    uploadSlackFiles(this.api, destination, files, signal)
 
   // Messages
 

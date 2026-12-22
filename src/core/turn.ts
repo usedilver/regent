@@ -707,6 +707,9 @@ export class Turn {
     clearTimeout(this.runTimeout)
     this.active.abort.abort()
     await Promise.allSettled(this.active.operations)
+    await this.active.outboundFiles?.close().catch((error) => {
+      console.error(`[v2] file staging cleanup: ${redact(errorMessage(error))}`)
+    })
     this.stopTimers()
     await this.active.output
   }

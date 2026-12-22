@@ -17,6 +17,7 @@ import type { HistoryLoader } from './history.ts'
 import type { IdentityResolver } from './identity.ts'
 import type { ImageLoader } from './images.ts'
 import { requestProfile } from './intent.ts'
+import type { OutboundFiles } from './outbound-files.ts'
 import {
   hasSubmodules,
   permissionDenial,
@@ -91,6 +92,7 @@ export interface Active {
   lastPhase?: DevelopmentPhase
   abort: AbortController
   operations: Set<Promise<unknown>>
+  outboundFiles?: OutboundFiles
   resumeAfterWait?: boolean
   /** The end-of-run check of the shared checkout, awaited by tests. */
   sharedCheck?: Promise<void>

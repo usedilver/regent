@@ -1,6 +1,7 @@
 import type { ActivityEvent } from './activities.ts'
 import type { HistorySource } from './history.ts'
 import type { Intent } from './intent.ts'
+import type { OutboundFile, SharedFile } from './outbound-files.ts'
 
 export type ConversationState = 'idle' | 'queued' | 'running' | 'waiting_human' | 'interrupted'
 
@@ -66,6 +67,11 @@ export interface FinishOptions {
 }
 
 export interface Output {
+  shareFiles?(
+    destination: Conversation,
+    files: OutboundFile[],
+    signal: AbortSignal,
+  ): Promise<SharedFile[]>
   activity?(conversation: Conversation, run: Run, event: ActivityEvent): void
   /** Whether the adapter has an active native working indicator. */
   animates?(conversation: Conversation): boolean

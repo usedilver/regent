@@ -109,6 +109,12 @@ image originals included. Download URLs are refreshed from Slack and the bot tok
 in the adapter. Contents are user data and are not redacted on disk. A conversation's
 attachments are removed on reset, on worktree cleanup and seven days after their last use.
 
+For outgoing Slack attachments, the internal `regent_share_files` tool gives an active run a
+private temporary staging directory. It accepts regular files by name, up to ten and 50 MiB
+per upload. The Slack adapter uses `files:write` to upload and share the batch in the run's
+reply destination. Credentials stay in the adapter. Confirmed names are reused within a run
+and the staging directory is removed at turn teardown. Text replies still use `regent_reply`.
+
 The official CLI still owns automatic compaction. A failed resumed execution may retry once
 in a fresh CLI session only for a recognized context overflow, before any agent tool use,
 with current authorization and remaining time/cost budget. The conversation, intent,
