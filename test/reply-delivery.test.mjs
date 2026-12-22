@@ -3,12 +3,12 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { Core } from '../src/core/core.ts'
+import { Attachments } from '../src/core/attachments.ts'
 import { ConfigSchema } from '../src/config.ts'
 import { Store } from '../src/storage/store.ts'
 import { DurableOutput } from '../src/storage/delivery.ts'
 import { SlackOutput } from '../src/adapters/slack/output.ts'
-import { createHttp } from '../src/adapters/http.ts'
+import { createRuntime } from '../src/runtime.ts'
 import { replyPayloads } from '../src/adapters/slack/format.ts'
 import { checkReply } from '../plugins/executor/hooks/reply.mjs'
 
@@ -51,7 +51,6 @@ async function fixture(
   )
   if (shareFiles) slack.shareFiles = shareFiles
   slack.store = store
-  const output = new DurableOutput(store, slack)
   const script = `const emit=x=>console.log(JSON.stringify(x));
 const config=JSON.parse(process.argv[process.argv.indexOf('--mcp-config')+1]).mcpServers.regent;
 async function call(name,args){const response=await fetch(config.url,{method:'POST',headers:{...config.headers,'content-type':'application/json',accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})});const body=await response.json();if(body.error||body.result?.isError)throw new Error(JSON.stringify(body));return JSON.parse(body.result.content[0].text);}
@@ -63,32 +62,35 @@ ${shareFiles ? `const {directory}=await call('regent_share_files',{}); const {wr
 ${missing ? '' : `await call('regent_reply',{text:${JSON.stringify(text)}});`}
 emit({type:'assistant',message:{content:[{type:'tool_use',name:'Edit',id:'memory',input:{}}]}});
 emit({type:'result',result:${JSON.stringify(acknowledgement)},total_cost_usd:0});`
-  const core = new Core({
+  const config = ConfigSchema.parse({
+    auth: { mode: 'indie' },
+    repos: { path: root },
+    slack: { workspace_team_id: 'T', allowed_users: ['U'] },
+  })
+  const runtime = createRuntime(config, {
     store,
-    output,
-    cwd: root,
-    config: ConfigSchema.parse({
-      auth: { mode: 'indie' },
-      repos: { path: root },
-      slack: { workspace_team_id: 'T', allowed_users: ['U'] },
-    }),
-    runnerOverrides: {
-      command: process.execPath,
-      prefixArgs: ['--input-type=module', '-e', script, '--'],
-      stallMs: 2000,
+    port: 0,
+    claudeVersion: 'fixture',
+    slack: {
+      output: slack,
+      connected: () => true,
+      async start() {},
+      async stop() {},
     },
   })
-  const server = createHttp(core, () => ({}))
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  core.toolsUrl = `http://127.0.0.1:${server.address().port}/tools`
+  const { core } = runtime
+  core.attachments = new Attachments(path.join(root, 'attachments'))
+  core.runnerOverrides = {
+    command: process.execPath,
+    prefixArgs: ['--input-type=module', '-e', script, '--'],
+    stallMs: 2000,
+  }
   t.after(async () => {
-    await core.close()
-    await output.close()
-    await new Promise((resolve) => server.close(resolve))
-    store.close()
+    await runtime.close()
     fs.rmSync(root, { recursive: true, force: true })
   })
-  return { root, database, core, store, output, slack, posts }
+  await runtime.start()
+  return { root, database, core, store, output: core.output, slack, posts }
 }
 
 async function run(f) {

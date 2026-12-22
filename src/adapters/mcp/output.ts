@@ -21,6 +21,7 @@ export function mcpOutput(store: Store): Output {
 export function routeMcpOutput(slack: Output, mcp: Output): Output {
   const target = (adapter: string) => (adapter === 'mcp' ? mcp : slack)
   return {
+    shareFiles: slack.shareFiles?.bind(slack),
     activity(c, run, event) {
       target(c.adapter).activity?.(c, run, event)
     },
