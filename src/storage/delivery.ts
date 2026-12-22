@@ -46,6 +46,10 @@ export class DurableOutput implements Output {
     this.delegate = delegate
   }
 
+  get shareFiles(): Output['shareFiles'] {
+    return this.delegate.shareFiles?.bind(this.delegate)
+  }
+
   animates(c: Conversation): boolean {
     return this.delegate.animates?.(c) ?? false
   }

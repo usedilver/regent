@@ -13,6 +13,7 @@ const SHELLS = ['Bash', 'PowerShell', 'Monitor']
 const INTERNAL_TOOLS = [
   'reply',
   'git_publish',
+  'share_files',
   'use_repo',
   'create_room',
   'status',

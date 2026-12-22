@@ -1,5 +1,6 @@
 import { GitReadOperations } from './query-git.ts'
 import { z } from 'zod'
+import { OUTBOUND_FILE_COUNT, OUTBOUND_FILE_NAME } from './outbound-files.ts'
 import { RoomRequest } from './rooms.ts'
 import { StatusRequest } from './progress.ts'
 
@@ -16,6 +17,9 @@ export const ToolSchemas = {
   }),
   regent_get_attachment: z.object({
     file_id: z.string().regex(/^[A-Za-z0-9]{1,64}$/),
+  }),
+  regent_share_files: z.object({
+    files: z.array(z.string().regex(OUTBOUND_FILE_NAME)).min(1).max(OUTBOUND_FILE_COUNT).optional(),
   }),
   regent_git_read: z.object({
     operation: z.enum(GitReadOperations),
